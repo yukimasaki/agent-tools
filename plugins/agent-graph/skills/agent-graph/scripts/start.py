@@ -45,6 +45,21 @@ def opencode_ready(text):
             not re.search(r"esc interrupt|↓\s*\d+\s+shell", footer[0]))
 
 
+def claude_boxed_input(lines):
+    # Claude Code draws its live input between two horizontal rules. Everything
+    # below the box is the footer: the user's status line and mode lines, whose
+    # text differs per setup and version, so it is not matched.
+    rules = [i for i, line in enumerate(lines) if re.fullmatch(r"[─━]{4,}(?:.*[─━])?", line.strip())]
+    if len(rules) < 2:
+        return False
+    top, bottom = rules[-2:]
+    footer = lines[bottom + 1:]
+    return (bottom - top == 2 and
+            re.fullmatch(r'❯(?:\s+Try "[^"\n]*")?', lines[top + 1].strip()) is not None and
+            len(footer) <= 6 and
+            not any(line.lstrip().startswith("❯") for line in footer))
+
+
 def arguments():
     if sys.version_info < (3, 11):
         raise Stop(2, "invalid", "Python 3.11 or newer is required")
@@ -248,6 +263,8 @@ class Launch:
                                 (placeholder and re.fullmatch(placeholder, line.strip())))
                                and all(footer.fullmatch(rest) for rest in lines[i + 1:])
                                for i, line in enumerate(lines))
+        if self.args.kind == "claude":
+            ready = ready or claude_boxed_input(tail.splitlines())
         if self.args.kind == "opencode":
             ready = opencode_ready(text)
         if not ready:
